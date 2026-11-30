@@ -266,4 +266,396 @@ void main() {
       );
     });
   });
+
+  group('ProductService.createPlatillo', () {
+    test('envía POST JSON y decodifica la respuesta en UTF-8 sin charset',
+        () async {
+      late http.Request captured;
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 42,
+              'nombre': 'Piña colada',
+              'descripcion': 'Bebida con piña y limón.',
+              'precio': 65.5,
+              'categoria': 'Bebidas',
+              'disponible': true,
+            }),
+          ),
+          201,
+          // Sin charset: el cliente debe decodificar siempre como UTF-8.
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final creado = await _serviceWith(client).createPlatillo(
+        const Platillo(
+          id: 0,
+          nombre: 'Piña colada',
+          descripcion: 'Bebida con piña y limón.',
+          precio: 65.5,
+          categoria: 'Bebidas',
+          disponible: true,
+        ),
+        _token,
+      );
+
+      expect(captured.method, 'POST');
+      expect(captured.url, ApiConfig.platillosUri);
+      expect(captured.headers['accept'], 'application/json');
+      expect(captured.headers['content-type'], contains('application/json'));
+      expect(captured.headers['authorization'], 'Bearer $_token');
+      expect(captured.body, contains('Piña colada'));
+      expect(creado.id, 42);
+      expect(creado.nombre, 'Piña colada');
+      expect(creado.descripcion, 'Bebida con piña y limón.');
+    });
+
+    test('propaga el mensaje del backend cuando responde 400', () async {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'message': 'El nombre del platillo es obligatorio',
+            }),
+          ),
+          400,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        ),
+      );
+
+      await expectLater(
+        _serviceWith(client).createPlatillo(
+          const Platillo(
+            id: 0,
+            nombre: '',
+            precio: 1,
+            disponible: true,
+          ),
+          _token,
+        ),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            'El nombre del platillo es obligatorio',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('ProductService.updatePlatillo', () {
+    test('envía PUT a /api/platillos/{id} y conserva la imagen', () async {
+      late http.Request captured;
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 7,
+              'nombre': 'Chile en nogada',
+              'precio': 150,
+              'disponible': true,
+              'imageUrl': '/images/platillos/anterior.png',
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final actualizado = await _serviceWith(client).updatePlatillo(
+        7,
+        const Platillo(
+          id: 7,
+          nombre: 'Chile en nogada',
+          precio: 150,
+          disponible: true,
+        ),
+        _token,
+      );
+
+      expect(captured.method, 'PUT');
+      expect(captured.url.path, '/api/platillos/7');
+      expect(captured.headers['authorization'], 'Bearer $_token');
+      expect(actualizado.id, 7);
+      expect(actualizado.nombre, 'Chile en nogada');
+      expect(actualizado.imageUrl, '/images/platillos/anterior.png');
+    });
+  });
+
+  group('ProductService.deleteImage', () {
+    test('considera exitosa la respuesta 204 No Content', () async {
+      late http.Request captured;
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response('', 204);
+      });
+
+      final eliminada =
+          await _serviceWith(client).deleteImage(3, _token);
+
+      expect(eliminada, isTrue);
+      expect(captured.method, 'DELETE');
+      expect(captured.url.path, '/api/platillos/3/imagen');
+      expect(captured.headers['authorization'], 'Bearer $_token');
+    });
+
+    test('devuelve false cuando el platillo no existe', () async {
+      final client = MockClient((_) async => http.Response('', 404));
+
+      expect(await _serviceWith(client).deleteImage(99, _token), isFalse);
+    });
+
+    test('señala token inválido con 401', () async {
+      final client = MockClient((_) async => http.Response('', 401));
+
+      await expectLater(
+        _serviceWith(client).deleteImage(3, _token),
+        throwsA(isA<UnauthorizedException>()),
+      );
+    });
+
+    test('propaga el mensaje del backend en 500', () async {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'message': 'No se pudo actualizar el platillo',
+            }),
+          ),
+          500,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        ),
+      );
+
+      await expectLater(
+        _serviceWith(client).deleteImage(3, _token),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            'No se pudo actualizar el platillo',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('ProductService.uploadImage', () {
+    late Directory tempDir;
+    late File imageFile;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync('ada_upload_test_');
+      imageFile = File('${tempDir.path}${Platform.pathSeparator}foto.png')
+        ..writeAsBytesSync(<int>[1, 2, 3, 4]);
+    });
+
+    tearDown(() {
+      if (tempDir.existsSync()) {
+        tempDir.deleteSync(recursive: true);
+      }
+    });
+
+    test('envía multipart con el campo file y decodifica la respuesta',
+        () async {
+      late http.Request captured;
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 5,
+              'nombre': 'Pozole',
+              'precio': 120,
+              'disponible': true,
+              'imageUrl': '/images/platillos/nueva.png',
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final actualizado = await _serviceWith(client)
+          .uploadImage(5, _token, imageFile);
+
+      expect(captured.method, 'POST');
+      expect(captured.url.path, '/api/platillos/5/imagen');
+      expect(captured.headers['accept'], 'application/json');
+      expect(captured.headers['authorization'], 'Bearer $_token');
+      expect(captured.headers['content-type'], contains('multipart/form-data'));
+      final bodyText = latin1.decode(captured.bodyBytes).toLowerCase();
+      expect(bodyText, contains('name="file"'));
+      expect(bodyText, contains('foto.png'));
+      expect(bodyText, contains('content-type: image/png'));
+      expect(actualizado.imageUrl, '/images/platillos/nueva.png');
+    });
+
+    test('envía image/jpeg cuando el archivo es .jpg', () async {
+      late http.Request captured;
+      final jpgFile =
+          File('${tempDir.path}${Platform.pathSeparator}foto.jpg')
+            ..writeAsBytesSync(<int>[0xFF, 0xD8, 0xFF, 0xE0]);
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 5,
+              'nombre': 'Pozole',
+              'precio': 120,
+              'disponible': true,
+              'imageUrl': '/images/platillos/nueva.jpg',
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      await _serviceWith(client).uploadImage(5, _token, jpgFile);
+
+      final bodyText = latin1.decode(captured.bodyBytes).toLowerCase();
+      expect(bodyText, contains('content-type: image/jpeg'));
+    });
+
+    test('propaga el mensaje del backend en 413', () async {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'message': 'La imagen excede el tamaño máximo permitido',
+            }),
+          ),
+          413,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        ),
+      );
+
+      await expectLater(
+        _serviceWith(client).uploadImage(5, _token, imageFile),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            'La imagen excede el tamaño máximo permitido',
+          ),
+        ),
+      );
+    });
+
+    test('propaga el mensaje del backend en 500', () async {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'message': 'No se pudo guardar la imagen en el servidor.',
+            }),
+          ),
+          500,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        ),
+      );
+
+      await expectLater(
+        _serviceWith(client).uploadImage(5, _token, imageFile),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            'No se pudo guardar la imagen en el servidor.',
+          ),
+        ),
+      );
+    });
+
+    test('rechaza un archivo inexistente antes de llamar al servidor',
+        () async {
+      var called = false;
+      final client = MockClient((_) async {
+        called = true;
+        return http.Response('', 200);
+      });
+
+      await expectLater(
+        _serviceWith(client).uploadImage(
+          5,
+          _token,
+          File('${tempDir.path}${Platform.pathSeparator}no-existe.png'),
+        ),
+        throwsA(isA<HttpException>()),
+      );
+      expect(called, isFalse);
+    });
+
+    test('rechaza un archivo vacío antes de llamar al servidor', () async {
+      var called = false;
+      final client = MockClient((_) async {
+        called = true;
+        return http.Response('', 200);
+      });
+      final emptyFile =
+          File('${tempDir.path}${Platform.pathSeparator}vacia.png')
+            ..writeAsBytesSync(<int>[]);
+
+      await expectLater(
+        _serviceWith(client).uploadImage(5, _token, emptyFile),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            contains('vacío'),
+          ),
+        ),
+      );
+      expect(called, isFalse);
+    });
+
+    test('rechaza un archivo mayor al límite antes de llamar al servidor',
+        () async {
+      var called = false;
+      final client = MockClient((_) async {
+        called = true;
+        return http.Response('', 200);
+      });
+
+      await expectLater(
+        _serviceWith(client).uploadImage(5, _token, imageFile, maxSize: 2),
+        throwsA(
+          isA<HttpException>().having(
+            (e) => e.message,
+            'message',
+            contains('límite'),
+          ),
+        ),
+      );
+      expect(called, isFalse);
+    });
+  });
 }
