@@ -6,9 +6,12 @@ import 'package:rive/rive.dart';
 
 import '../models/auth_models.dart';
 import '../services/auth_service.dart';
+import '../services/google_sign_in_service.dart';
 import '../services/session_controller.dart';
 import 'sign_up_screen.dart';
 import '../config/app_strings.dart';
+import '../config/app_theme.dart';
+import '../widgets/neon_background.dart';
 
 class LoginScreen extends StatefulWidget {
   final SessionController session;
@@ -32,6 +35,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final AuthService _authService = AuthService();
+
+  /// Servicio aislado para Google Sign-In.
+  final GoogleSignInService _googleSignInService = GoogleSignInService();
 
   bool _isObscure = true;
 
@@ -195,6 +201,77 @@ class _LoginScreenState extends State<LoginScreen> {
       // Excepción inesperada: no se puede afirmar que las credenciales fallen.
       await _applyLoginError(
         handsWereUp: handsWereUp,
+        message: _connectionErrorMessage,
+      );
+    }
+  }
+
+  // Inicia el flujo de Google Sign-In.
+  //
+  // 1. Ejecuta GoogleSignInService.signIn().
+  // 2. Si el resultado es éxito y hay un Firebase ID Token,
+  //    se envía al backend mediante AuthService.loginWithFirebase().
+  // 3. El JWT retornado se guarda en la sesión.
+  // 4. La cancelación del usuario no se trata como error.
+  Future<void> _onGoogleSignIn() async {
+    // Actualizar estado visual de carga.
+    setState(() {
+      _isSubmitting = true;
+      _isLoading = true;
+    });
+
+    try {
+      // Ejecutar el flujo de Google Sign-In.
+      final result = await _googleSignInService.signIn();
+
+      // Si el usuario canceló, salir sin error.
+      if (result.state == GoogleSignInState.cancelled) {
+        setState(() {
+          _isSubmitting = false;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // Si hubo error, mostrar mensaje y salir.
+      if (result.state == GoogleSignInState.error) {
+        await _applyLoginError(
+          handsWereUp: false,
+          message: result.message ?? _connectionErrorMessage,
+        );
+        return;
+      }
+
+      // Éxito: result.idToken es el Firebase ID Token.
+      if (result.idToken == null || result.idToken!.isEmpty) {
+        await _applyLoginError(
+          handsWereUp: false,
+          message: 'No se obtuvo un token de Firebase. Inténtalo de nuevo.',
+        );
+        return;
+      }
+
+      // Enviar el Firebase ID Token al backend para obtener el JWT.
+      final authResponse = await _authService.loginWithFirebase(result.idToken!);
+
+      // Guardar el JWT y dejar que SessionGate muestre el catálogo.
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _isLoading = false;
+      });
+
+      await widget.session.startSession(authResponse.token);
+    } catch (e) {
+      // Error inesperado: no dejar el indicador de carga fijo para siempre.
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _isLoading = false;
+      });
+      // Mostrar error genérico de conexión sin afectar el login tradicional.
+      await _applyLoginError(
+        handsWereUp: false,
         message: _connectionErrorMessage,
       );
     }
@@ -574,19 +651,55 @@ void _showVerificationMessage(String message) {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
-      body: SingleChildScrollView(
+      body: NeonBackground(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Column(
               children: [
+                const SizedBox(height: 4),
+                // Identidad de la app
+                const Text(
+                  AppStrings.appDisplayName,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: AppColors.warmWhite,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  AppStrings.appTagline,
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 3,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.neonCyan,
+                  ),
+                ),
+                const SizedBox(height: 12),
+
                 // Animación Rive
-                SizedBox(
+                Container(
                   width: double.infinity,
                   height: 200,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.neonCyan.withValues(alpha: 0.35),
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: AppColors.neonPink.withValues(alpha: 0.28),
+                        blurRadius: 26,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
                   child: RiveAnimation.asset(
                     'assets/login-bear-animation.riv',
                     // Un solo controlador: el de `onInit`. Añadir también
@@ -716,25 +829,27 @@ void _showVerificationMessage(String message) {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      border: Border.all(color: Colors.red.shade200),
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppColors.error.withValues(alpha: 0.12),
+                      border: Border.all(
+                        color: AppColors.error.withValues(alpha: 0.55),
+                      ),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.error_outline,
                           size: 20,
-                          color: Colors.red.shade700,
+                          color: AppColors.error,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _loginError!,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 13,
-                              color: Colors.red.shade900,
+                              color: Color(0xFFFFC2C8),
                             ),
                           ),
                         ),
@@ -749,7 +864,10 @@ void _showVerificationMessage(String message) {
                   Text(
                     'La cuenta ${_verificationEmail ?? ''} aún no ha verificado su correo institucional.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 14, color: Colors.black87),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppColors.lavender,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -782,17 +900,10 @@ void _showVerificationMessage(String message) {
 
                 // Botón Login
                 SizedBox(
-                  width: size.width,
+                  width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
                     onPressed: _isSubmitting ? null : _onLogin,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.pinkAccent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
                     child: _isLoading
                         ? const SizedBox(
                             height: 22,
@@ -808,11 +919,36 @@ void _showVerificationMessage(String message) {
 
                 const SizedBox(height: 20),
 
+                // Continuar con Google
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton(
+                    onPressed: (_isSubmitting || _isLoading) ? null : _onGoogleSignIn,
+                    child: _isSubmitting || _isLoading
+                        ? const SizedBox(
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: AppColors.neonCyan,
+                            ),
+                          )
+                        : const Text('Continuar con Google',
+                            style: TextStyle(fontSize: 18)),
+                  ),
+                ),
+
                 // Registro
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
                   children: [
-                    const Text('Don\'t have an account? '),
+                    const Text(
+                      AppStrings.noAccountLabel,
+                      style: TextStyle(color: AppColors.lavender),
+                    ),
                     GestureDetector(
                       onTap: () {
                         Navigator.push(
@@ -825,7 +961,7 @@ void _showVerificationMessage(String message) {
                       child: const Text(
                         AppStrings.registerButton,
                         style: TextStyle(
-                          color: Colors.black,
+                          color: AppColors.neonPink,
                           fontWeight: FontWeight.bold,
                           decoration: TextDecoration.underline,
                         ),
@@ -833,6 +969,7 @@ void _showVerificationMessage(String message) {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
               ],
             ),
           ),

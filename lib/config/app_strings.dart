@@ -7,8 +7,16 @@ abstract final class AppStrings {
   static const String emailFieldLabel = 'Correo electrónico';
   static const String emailHint = 'tu@correo.com';
   static const String passwordFieldLabel = 'Contraseña';
-  static const String noAccountLabel = '¿No tienes una cuenta? ';
+  static const String noAccountLabel = '¿No tienes cuenta? ';
   static const String registerButton = 'Regístrate';
+  static const String appDisplayName = 'Rive Restaurant';
+  static const String appTagline = 'SABOR DE MIAMI';
+  static const String appVersion = '0.1.0';
+  static const String appSectionLabel = 'Aplicación';
+  static const String profileSubtitle = 'Tu sesión está activa';
+  static const String profileTooltip = 'Perfil y configuración';
+  static const String closeSessionSubtitle =
+      'Finaliza tu sesión en este dispositivo';
   static const String verificationPending = 'La cuenta {email} aún no ha verificado su correo institucional.';
   static const String resendVerification = 'Reenviar correo de verificación';
   static const String alreadyVerified = 'Ya verifiqué mi correo';
@@ -21,6 +29,11 @@ abstract final class AppStrings {
   // SignUpScreen
   // ------------------------------
   static const String signUpTitle = 'Crear cuenta';
+  static const String signUpSubtitle = 'Comienza a gestionar tu menú';
+  static const String nameLabel = 'Nombre completo';
+  static const String nameHint = 'Tu nombre';
+  static const String nameRequired = 'El nombre es obligatorio';
+  static const String nameTooShort = 'El nombre debe tener al menos 2 caracteres';
   static const String institutionalEmailLabel = 'Correo institucional';
   static const String institutionalEmailHint = 'usuario@tecdesoftware.edu.mx';
   static const String passwordLabel = 'Contraseña';
@@ -34,8 +47,12 @@ abstract final class AppStrings {
   static const String emailRequired = 'El correo es obligatorio';
   static const String passwordRequired = 'La contraseña es obligatoria';
   static const String confirmRequired = 'Confirma tu contraseña';
+  static const String passwordsDontMatch = 'Las contraseñas no coinciden';
   static const String nonInstitutionalDomain = 'Usa tu correo institucional (@tecdesoftware.edu.mx)';
   static const String emailAlreadyRegistered = 'Este correo ya está registrado';
+  static const String alreadyHaveAccount = '¿Ya tienes una cuenta? Inicia sesión';
+  static const String alreadyHaveAccountLabel = '¿Ya tienes una cuenta? ';
+  static const String loginLink = 'Inicia sesión';
 
   // ------------------------------
   // ProductsScreen
