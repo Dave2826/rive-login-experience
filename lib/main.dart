@@ -27,7 +27,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Ride Login Experience',
-      theme: lightTheme(),
+      theme: viceCityTheme(),
       locale: Locale('es', 'MX'),
       supportedLocales: [Locale('es', 'MX')],
       localizationsDelegates: const [
