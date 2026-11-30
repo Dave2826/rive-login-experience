@@ -5,6 +5,7 @@ class Platillo {
   final double precio;
   final String? categoria;
   final bool disponible;
+  final String? imageUrl;
 
   const Platillo({
     required this.id,
@@ -13,6 +14,7 @@ class Platillo {
     required this.precio,
     this.categoria,
     required this.disponible,
+    this.imageUrl,
   });
 
   factory Platillo.fromJson(Map<String, dynamic> json) {
@@ -23,6 +25,7 @@ class Platillo {
       precio: (json['precio'] as num?)?.toDouble() ?? 0.0,
       categoria: json['categoria'] as String?,
       disponible: json['disponible'] as bool? ?? false,
+      imageUrl: json['imageUrl'] as String?,
     );
   }
 
@@ -34,6 +37,7 @@ class Platillo {
       'precio': precio,
       if (categoria != null) 'categoria': categoria,
       'disponible': disponible,
+      if (imageUrl != null) 'imageUrl': imageUrl,
     };
   }
 }

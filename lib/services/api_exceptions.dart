@@ -13,3 +13,16 @@ class UnauthorizedException implements Exception {
   @override
   String toString() => message;
 }
+
+/// Excepción lanzada ante errores HTTP generales del servicio.
+///
+/// Se utiliza para reportar errores del servidor que no caen en las
+/// categorías de excepción más específicas (como UnauthorizedException).
+class HttpException implements Exception {
+  final String message;
+
+  const HttpException([this.message = 'Error HTTP']);
+
+  @override
+  String toString() => message;
+}
