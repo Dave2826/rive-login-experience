@@ -57,3 +57,35 @@ ios/Runner/GoogleService-Info.plist
 # Environment files
 .env
 .env.*
+
+# Reportes temporales y diagnósticos
+analysis.txt
+analisis.txt
+analisis_final.txt
+analyze_output*.txt
+error_count.txt
+full_diff.txt
+diff_stat.txt
+output.txt
+get_output.txt
+ana.txt
+ana_service.txt
+b3_analysis*.txt
+b3_build*.txt
+product_analysis*.txt
+product_err*.txt
+product_out*.txt
+flutter_analysis.txt
+global_analysis.txt
+orig_ps.txt
+
+# Reportes de hitos y build internos
+BUILD_REPORT_*.md
+B2.2.*.*
+DIAGNOSIS_REPORT.md
+
+# Backups supersados o corruptos
+lib/services/product_service_backup.dart
+
+# Utilidades no usadas por el proyecto
+lib/utils/product_filter.dart
