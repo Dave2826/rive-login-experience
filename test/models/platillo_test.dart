@@ -79,6 +79,18 @@ void main() {
 
       expect(platillo.disponible, isTrue);
     });
+
+    test('conserva la URL relativa de una imagen predeterminada', () {
+      final platillo = Platillo.fromJson(<String, dynamic>{
+        'id': 6,
+        'nombre': 'Tacos al pastor',
+        'precio': 95.0,
+        'disponible': true,
+        'imageUrl': '/images/default/tacos/tacos-al-pastor.jpg',
+      });
+
+      expect(platillo.imageUrl, '/images/default/tacos/tacos-al-pastor.jpg');
+    });
   });
 
   group('Platillo.toJson', () {
@@ -118,6 +130,30 @@ void main() {
       expect(json['nombre'], 'Agua');
       expect(json['precio'], 20.0);
       expect(json['disponible'], isFalse);
+    });
+
+    test('incluye la URL de una imagen predeterminada', () {
+      const platillo = Platillo(
+        id: 9,
+        nombre: 'Pizza margarita',
+        precio: 150.0,
+        disponible: true,
+        imageUrl: '/images/default/pizzas/pizza-margarita.jpg',
+      );
+
+      expect(platillo.toJson()['imageUrl'],
+          '/images/default/pizzas/pizza-margarita.jpg');
+    });
+
+    test('omite imageUrl cuando no hay imagen', () {
+      const platillo = Platillo(
+        id: 10,
+        nombre: 'Café',
+        precio: 25.0,
+        disponible: true,
+      );
+
+      expect(platillo.toJson().containsKey('imageUrl'), isFalse);
     });
   });
 }

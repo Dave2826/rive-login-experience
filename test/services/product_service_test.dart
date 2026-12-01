@@ -316,6 +316,46 @@ void main() {
       expect(creado.descripcion, 'Bebida con piña y limón.');
     });
 
+    test('envía la URL relativa de una imagen predeterminada en el JSON',
+        () async {
+      late http.Request captured;
+      const imageUrl = '/images/default/tacos/tacos-al-pastor.jpg';
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 43,
+              'nombre': 'Tacos al pastor',
+              'precio': 95.0,
+              'disponible': true,
+              'imageUrl': imageUrl,
+            }),
+          ),
+          201,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final creado = await _serviceWith(client).createPlatillo(
+        const Platillo(
+          id: 0,
+          nombre: 'Tacos al pastor',
+          precio: 95.0,
+          disponible: true,
+          imageUrl: imageUrl,
+        ),
+        _token,
+      );
+
+      final body = jsonDecode(captured.body) as Map<String, dynamic>;
+      expect(body['imageUrl'], imageUrl);
+      expect(creado.imageUrl, imageUrl);
+    });
+
     test('propaga el mensaje del backend cuando responde 400', () async {
       final client = MockClient(
         (_) async => http.Response.bytes(
@@ -392,6 +432,87 @@ void main() {
       expect(actualizado.id, 7);
       expect(actualizado.nombre, 'Chile en nogada');
       expect(actualizado.imageUrl, '/images/platillos/anterior.png');
+    });
+
+    test('conserva la imagen existente cuando el usuario no la cambia',
+        () async {
+      late http.Request captured;
+      const imageUrl = '/images/platillos/existente.png';
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 11,
+              'nombre': 'Platillo existente',
+              'precio': 100,
+              'disponible': true,
+              'imageUrl': imageUrl,
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final actualizado = await _serviceWith(client).updatePlatillo(
+        11,
+        const Platillo(
+          id: 11,
+          nombre: 'Platillo existente',
+          precio: 100,
+          disponible: true,
+          imageUrl: imageUrl,
+        ),
+        _token,
+      );
+
+      final body = jsonDecode(captured.body) as Map<String, dynamic>;
+      expect(body['imageUrl'], imageUrl);
+      expect(actualizado.imageUrl, imageUrl);
+    });
+
+    test('envía la imagen predeterminada seleccionada en el PUT', () async {
+      late http.Request captured;
+      const imageUrl = '/images/default/pizzas/pizza-margarita.jpg';
+
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(<String, Object?>{
+              'id': 7,
+              'nombre': 'Pizza margarita',
+              'precio': 150,
+              'disponible': true,
+              'imageUrl': imageUrl,
+            }),
+          ),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json',
+          },
+        );
+      });
+
+      final actualizado = await _serviceWith(client).updatePlatillo(
+        7,
+        const Platillo(
+          id: 7,
+          nombre: 'Pizza margarita',
+          precio: 150,
+          disponible: true,
+          imageUrl: imageUrl,
+        ),
+        _token,
+      );
+
+      final body = jsonDecode(captured.body) as Map<String, dynamic>;
+      expect(body['imageUrl'], imageUrl);
+      expect(actualizado.imageUrl, imageUrl);
     });
   });
 

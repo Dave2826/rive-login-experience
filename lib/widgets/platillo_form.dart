@@ -17,14 +17,17 @@ class PlatilloForm extends StatefulWidget {
   final String token;
   final void Function(Platillo?) onGuardar;
 
-  const PlatilloForm({
+  final ProductService apiService;
+
+  PlatilloForm({
     super.key,
     required this.platillo,
     required this.accion,
     required this.titulo,
     required this.token,
     required this.onGuardar,
-  });
+    ProductService? productService,
+  }) : apiService = productService ?? ProductService();
 
   @override
   State<PlatilloForm> createState() => _PlatilloFormState();
@@ -47,6 +50,11 @@ class _PlatilloFormState extends State<PlatilloForm> {
   String? _errorImagen;
   String? _platilloIdCreado;
   bool _falloUpload = false;
+
+  // Galería de imagenes predeterminadas
+  bool _cargandoImagenesPredeterminadas = false;
+  List<Map<String, dynamic>> _imagenesPredeterminadas = [];
+  Map<String, dynamic>? _imagenPredeterminadaSeleccionada;
 
   @override
   void initState() {
@@ -84,6 +92,7 @@ class _PlatilloFormState extends State<PlatilloForm> {
       if (picked != null) {
         setState(() {
           _imagenLocalSeleccionada = picked;
+          _imagenPredeterminadaSeleccionada = null;
           _errorImagen = null;
           _falloUpload = false;
         });
@@ -101,29 +110,137 @@ class _PlatilloFormState extends State<PlatilloForm> {
   Future<void> _seleccionarOrigenImagen() async {
     final action = await showModalBottomSheet<String>(
       context: context,
-      builder: (BuildContext context) => SafeArea(
-        child: Wrap(
-          children: <Widget>[
-            ListTile(
-              leading: const Icon(Icons.camera_alt, color: Colors.blue),
-              title: const Text('Tomar foto'),
-              onTap: () => Navigator.of(context).pop('camera'),
+      isScrollControlled: true,
+      builder: (BuildContext context) {
+        final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ListTile(
+                    leading: const Icon(Icons.camera_alt, color: Colors.blue),
+                    title: const Text('Tomar foto'),
+                    onTap: () => Navigator.of(context).pop('camera'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.image, color: Colors.green),
+                    title: const Text('Elegir de galería'),
+                    onTap: () => Navigator.of(context).pop('gallery'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.palette, color: Colors.purple),
+                    title: const Text('Imágenes predeterminadas'),
+                    onTap: () => Navigator.of(context).pop('predeterminadas'),
+                  ),
+                ],
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.image, color: Colors.green),
-              title: const Text('Elegir de galería'),
-              onTap: () => Navigator.of(context).pop('gallery'),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
 
     // Si el usuario cancela (bottom sheet cerrado sin selección), no hacer nada
-    if (action != 'camera' && action != 'gallery') return;
+    if (action != 'camera' && action != 'gallery' && action != 'predeterminadas') return;
 
-    // Llamar al picker con el origen seleccionado
-    await _pickImage(action == 'camera' ? ImageSource.camera : ImageSource.gallery);
+    if (action == 'predeterminadas') {
+      await _mostrarCatalogoImagenesPredeterminadas();
+    } else {
+      // Llamar al picker con el origen seleccionado
+      await _pickImage(action == 'camera' ? ImageSource.camera : ImageSource.gallery);
+    }
+  }
+
+  /// Muestra el catálogo de imagenes predeterminadas desde el backend,
+  /// organizadas por categoria. Permite al usuario seleccionar una y la
+  /// establece como {@code _imagenPersistida}.
+  Future<void> _mostrarCatalogoImagenesPredeterminadas() async {
+    setState(() {
+      _cargandoImagenesPredeterminadas = true;
+      _imagenesPredeterminadas = [];
+      _imagenPredeterminadaSeleccionada = null;
+    });
+
+    try {
+      final service = widget.apiService;
+      final List<Map<String, dynamic>> catalogo =
+          await service.getDefaultImages(widget.token);
+
+      // Solo se marca como seleccionada la imagen que ya está persistida en
+      // el platillo. No se elige automáticamente la primera del catálogo:
+      // eso sustituiría silenciosamente la imagen real del platillo.
+      Map<String, dynamic>? seleccionada;
+      for (final imagen in catalogo) {
+        if (imagen['url'] == _imagenPersistida) {
+          seleccionada = imagen;
+          break;
+        }
+      }
+
+      setState(() {
+        _imagenesPredeterminadas = catalogo;
+        _cargandoImagenesPredeterminadas = false;
+        _imagenPredeterminadaSeleccionada = seleccionada;
+      });
+    } on UnauthorizedException {
+      setState(() {
+        _cargandoImagenesPredeterminadas = false;
+        _errorImagen = 'Sesión no autorizada. Vuelve a iniciar sesión.';
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudieron cargar las imagenes: sesión expirada')),
+      );
+    } on HttpException catch (e) {
+      setState(() {
+        _cargandoImagenesPredeterminadas = false;
+        _errorImagen = e.message;
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error al cargar las imagenes: ${e.toString()}'),
+      ));
+    } catch (e) {
+      setState(() {
+        _cargandoImagenesPredeterminadas = false;
+        _errorImagen = 'Error inesperado: ${e.toString()}';
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: ${e.toString()}'),
+      ));
+    }
+  }
+
+  /// Fija la imagen predeterminada como la referencia que se enviará al
+  /// backend en el JSON del platillo (no como un archivo multipart).
+  void _seleccionarImagenPredeterminada(Map<String, dynamic> imagen) {
+    final url = imagen['url'] as String?;
+    if (url == null || url.isEmpty) return;
+
+    setState(() {
+      _imagenPredeterminadaSeleccionada = imagen;
+      _imagenPersistida = url;
+      _imagenLocalSeleccionada = null;
+      _cargandoImagenesPredeterminadas = false;
+      _errorImagen = null;
+      _error = null;
+      _falloUpload = false;
+    });
+  }
+
+  void _deseleccionarImagenPredeterminada() {
+    setState(() {
+      _imagenPredeterminadaSeleccionada = null;
+      _imagenPersistida = null;
+      _imagenLocalSeleccionada = null;
+      _cargandoImagenesPredeterminadas = false;
+      _errorImagen = null;
+      _falloUpload = false;
+    });
   }
 
   void _cancelarSeleccionImagen() {
@@ -158,10 +275,11 @@ class _PlatilloFormState extends State<PlatilloForm> {
     setState(() => _cargandoImagen = true);
 
     try {
-      final service = ProductService();
+      final service = widget.apiService;
       await service.deleteImage(widget.platillo!.id, widget.token);
       setState(() {
         _imagenPersistida = null;
+        _imagenPredeterminadaSeleccionada = null;
         _imagenLocalSeleccionada = null;
         _cargandoImagen = false;
       });
@@ -218,7 +336,7 @@ class _PlatilloFormState extends State<PlatilloForm> {
     });
 
     try {
-      final service = ProductService();
+      final service = widget.apiService;
       final file = File(_imagenLocalSeleccionada!.path);
       final platilloConImagen = await service.uploadImage(
         idPlatillo,
@@ -305,7 +423,7 @@ class _PlatilloFormState extends State<PlatilloForm> {
         imageUrl: _imagenPersistida,
       );
 
-      final service = ProductService();
+      final service = widget.apiService;
 
       if (widget.accion == 'crear') {
         final platilloCreado =
@@ -377,85 +495,240 @@ class _PlatilloFormState extends State<PlatilloForm> {
     if (_imagenLocalSeleccionada != null) {
       return _buildImageLocal();
     }
+    if (_imagenPredeterminadaSeleccionada != null && _imagenPredeterminadaSeleccionada!.isNotEmpty) {
+      return _buildImagePredeterminada(_imagenPredeterminadaSeleccionada!);
+    }
     if (_imagenPersistida != null && _imagenPersistida!.isNotEmpty) {
       return _buildImageNetwork(_imagenPersistida!);
     }
     return _buildEmptyImageWidget();
   }
 
-  Widget _buildImageLocal() {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Image.file(File(_imagenLocalSeleccionada!.path),
-            width: 100, height: 100, fit: BoxFit.cover),
-        Positioned(
-          top: -4, right: -4,
-          child: Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: _cancelarSeleccionImagen,
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.close, size: 20, color: Colors.black),
+  Widget _buildImagePredeterminada(Map<String, dynamic> imagen) {
+    final url = imagen['url'] as String;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Image.network(
+            resolveImageUrl(url), width: 100, height: 100, fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return const CircularProgressIndicator(strokeWidth: 2);
+            },
+            errorBuilder: (c, e, s) => _buildEmptyImageWidget(),
+          ),
+          Positioned(
+            top: -4, right: -4,
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _deseleccionarImagenPredeterminada,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.close, size: 20, color: Colors.black),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageLocal() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Image.file(File(_imagenLocalSeleccionada!.path),
+              width: 100, height: 100, fit: BoxFit.cover),
+          Positioned(
+            top: -4, right: -4,
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _cancelarSeleccionImagen,
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.close, size: 20, color: Colors.black),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildImageNetwork(String url) {
-    return Image.network(
-      resolveImageUrl(url), width: 100, height: 100, fit: BoxFit.cover,
-      loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return const CircularProgressIndicator(strokeWidth: 2);
-        },
-      errorBuilder: (c, e, s) => _buildEmptyImageWidget(),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.network(
+        resolveImageUrl(url), width: 100, height: 100, fit: BoxFit.cover,
+        loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return const CircularProgressIndicator(strokeWidth: 2);
+          },
+        errorBuilder: (c, e, s) => _buildEmptyImageWidget(),
+      ),
     );
   }
 
   Widget _buildEmptyImageWidget() {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          width: 100, height: 100,
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300, width: 2),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.image, size: 40, color: Colors.grey),
-                SizedBox(height: 8),
-                Text('Sin imagen', style: TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Container(
+            width: 100, height: 100,
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300, width: 2),
+              borderRadius: BorderRadius.circular(8),
             ),
-          ),
-        ),
-        Positioned(
-          bottom: -4, right: -4,
-          child: Material(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: _seleccionarOrigenImagen,
-              child: const Padding(
-                padding: EdgeInsets.all(5),
-                child: Icon(Icons.camera_alt, size: 20, color: Colors.blue),
+            child: const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.image, size: 40, color: Colors.grey),
+                  SizedBox(height: 8),
+                  Text('Sin imagen', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                ],
               ),
             ),
           ),
+          Positioned(
+            bottom: -4, right: -4,
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: _seleccionarOrigenImagen,
+                child: const Padding(
+                  padding: EdgeInsets.all(5),
+                  child: Icon(Icons.camera_alt, size: 20, color: Colors.blue),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPredeterminadaChip({
+    required String categoria,
+    required String nombre,
+    required String url,
+    required double width,
+  }) {
+    final yaSeleccionada = _imagenPredeterminadaSeleccionada?['url'] == url;
+    return SizedBox(
+      width: width,
+      child: ChoiceChip(
+        labelPadding: EdgeInsets.zero,
+        padding: const EdgeInsets.all(8),
+        label: SizedBox(
+          width: width - 16,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.network(
+                resolveImageUrl(url), width: 60, height: 60, fit: BoxFit.cover,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return const CircularProgressIndicator(strokeWidth: 2);
+                },
+                errorBuilder: (c, e, s) =>
+                    const Icon(Icons.image, size: 40, color: Colors.grey),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                nombre.isEmpty ? categoria : nombre,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 10, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
         ),
-      ],
+        selected: yaSeleccionada,
+        onSelected: (selected) {
+          if (selected) {
+            _seleccionarImagenPredeterminada(<String, dynamic>{
+              'categoria': categoria,
+              'nombre': nombre,
+              'url': url,
+            });
+          }
+        },
+        selectedColor: Colors.purple.shade100,
+        checkmarkColor: Colors.purple,
+      ),
+    );
+  }
+
+  /// Cuadrícula vertical agrupada por categoría.
+  ///
+  /// No crea un scroll propio: el formulario ya tiene un `SingleChildScrollView`
+  /// y el catálogo debe formar parte de ese mismo flujo de desplazamiento.
+  Widget _buildCatalogoImagenesPredeterminadas(double maxWidth) {
+    const spacing = 12.0;
+    final columnCount = maxWidth >= 520 ? 3 : 2;
+    final itemWidth = (maxWidth - spacing * (columnCount - 1)) / columnCount;
+
+    final agrupadas = <String, List<Map<String, dynamic>>>{};
+    for (final imagen in _imagenesPredeterminadas) {
+      final categoria = imagen['categoria'] as String? ?? 'Otros';
+      agrupadas
+          .putIfAbsent(categoria, () => <Map<String, dynamic>>[])
+          .add(imagen);
+    }
+
+    final secciones = <Widget>[];
+    for (final entry in agrupadas.entries) {
+      secciones.add(
+        Padding(
+          padding: EdgeInsets.only(top: secciones.isEmpty ? 4 : 16),
+          child: Text(
+            entry.key,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ),
+      );
+      secciones.add(const SizedBox(height: 8));
+      secciones.add(
+        Wrap(
+          spacing: spacing,
+          runSpacing: 8,
+          children: entry.value.map((imagen) {
+            final url = imagen['url'] as String;
+            final categoria = imagen['categoria'] as String? ?? entry.key;
+            final nombre = imagen['nombre'] as String? ?? '';
+            return _buildPredeterminadaChip(
+              categoria: categoria,
+              nombre: nombre,
+              url: url,
+              width: itemWidth,
+            );
+          }).toList(),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: secciones,
     );
   }
 
@@ -463,12 +736,14 @@ class _PlatilloFormState extends State<PlatilloForm> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.titulo)),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               const SizedBox(height: 16),
               _buildPreviewImage(context),
               const SizedBox(height: 24),
@@ -550,7 +825,7 @@ class _PlatilloFormState extends State<PlatilloForm> {
               ),
               const SizedBox(height: 16),
 
-              if (widget.platillo != null) ...[
+              if (widget.platillo != null)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -571,8 +846,21 @@ class _PlatilloFormState extends State<PlatilloForm> {
                           ),
                   ],
                 ),
-              ],
+              if (_cargandoImagenesPredeterminadas)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_imagenesPredeterminadas.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _buildCatalogoImagenesPredeterminadas(constraints.maxWidth),
+                  ),
+                ),
             ],
+          ),
         ),
       ),
     ),
