@@ -695,7 +695,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     children: [
                       Flexible(
                         child: Text(
-                          'S/ ${platillo.precio.toStringAsFixed(2)}',
+                          '\$${platillo.precio.toStringAsFixed(2)} MXN',
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
