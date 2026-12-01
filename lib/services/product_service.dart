@@ -28,6 +28,72 @@ class ProductService {
     return decoded;
   }
 
+  /// Obtiene la lista de imagenes predeterminadas desde el backend Spring Boot.
+  ///
+  /// Requiere el token JWT para la cabecera `Authorization: Bearer <token>`.
+  /// Retorna una lista de mapas con los campos: id, nombre, categoria, url, disponible.
+  /// Lanza [UnauthorizedException] si el token no es válido.
+  /// Lanza [HttpException] en errores del servidor o formato inesperado.
+  Future<List<Map<String, dynamic>>> getDefaultImages(String token) async {
+    try {
+      final response = await _client
+          .get(
+            ApiConfig.defaultImagesUri,
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final dynamic decoded = jsonDecode(utf8.decode(response.bodyBytes));
+
+        if (decoded is! List) {
+          throw const FormatException(
+            'No se pudo interpretar la respuesta de imagenes predeterminadas.',
+          );
+        }
+
+        // Filtrar solo las que tienen disponible: true
+        final List<Map<String, dynamic>> disponibles = [];
+        for (final item in decoded) {
+          if (item is! Map<String, dynamic>) {
+            throw const FormatException(
+              'Formato inesperado en la respuesta de imagenes predeterminadas.',
+            );
+          }
+          final disponible = item['disponible'] ?? false;
+          if (disponible == true) {
+            disponibles.add(item);
+          }
+        }
+
+        return disponibles;
+      } else if (response.statusCode == 401) {
+        throw const UnauthorizedException();
+      } else if (response.statusCode >= 500) {
+        throw HttpException(
+          'Error interno en el servidor al cargar las imagenes predeterminadas.',
+        );
+      } else {
+        throw HttpException(
+          'Error del servidor al obtener imagenes predeterminadas (${response.statusCode}).',
+        );
+      }
+    } on SocketException {
+      throw const SocketException('No fue posible conectar con el servidor.');
+    } on TimeoutException {
+      throw TimeoutException(
+        'Tiempo de espera agotado al conectar con el servidor de imagenes predeterminadas.',
+      );
+    } on FormatException {
+      throw const FormatException(
+        'No se pudo interpretar la respuesta de imagenes predeterminadas.',
+      );
+    }
+  }
+
   /// Extrae el mensaje de error del backend sin ocultar el codigo HTTP.
   String _errorMessage(http.Response response, String fallback) {
     try {

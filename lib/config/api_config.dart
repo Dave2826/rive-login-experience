@@ -20,6 +20,9 @@ class ApiConfig {
   /// Endpoint de catálogo de platillos (GET /api/platillos)
   static const String platillosEndpoint = '/api/platillos';
 
+  /// Endpoint de imagenes predeterminadas (GET /api/imagenes-predeterminadas)
+  static const String defaultImagesEndpoint = '/api/imagenes-predeterminadas';
+
   /// URI completa para inicio de sesión
   static Uri get loginUri => Uri.parse('$baseUrl$loginEndpoint');
 
@@ -28,4 +31,7 @@ class ApiConfig {
 
   /// URI completa para el catálogo de platillos
   static Uri get platillosUri => Uri.parse('$baseUrl$platillosEndpoint');
+
+  /// URI completa para las imagenes predeterminadas
+  static Uri get defaultImagesUri => Uri.parse('$baseUrl$defaultImagesEndpoint');
 }
