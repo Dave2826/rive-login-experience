@@ -961,7 +961,7 @@ void _showVerificationMessage(String message) {
                       child: const Text(
                         AppStrings.registerButton,
                         style: TextStyle(
-                          color: AppColors.neonPink,
+                          color: AppColors.lavender,
                           fontWeight: FontWeight.bold,
                           decoration: TextDecoration.underline,
                         ),

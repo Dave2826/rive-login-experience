@@ -416,7 +416,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       child: const Text(
                         AppStrings.loginLink,
                         style: TextStyle(
-                          color: AppColors.neonPink,
+                          color: AppColors.lavender,
                           fontWeight: FontWeight.bold,
                           decoration: TextDecoration.underline,
                         ),
