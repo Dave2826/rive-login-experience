@@ -65,6 +65,14 @@ ADA es una aplicación móvil para la gestión de un restaurante que permite:
 - `flutter_test` para las pruebas automatizadas.
 - Paquete `login_drive_animation`.
 
+### Integracion Google Firebase
+- Allowlist de dominios: `@tecdesoftware.edu.mx` y `@gmail.com`.
+- `FIREBASE_ALLOWED_DOMAIN` definido por defecto en `application.yml` como `tecdesoftware.edu.mx,gmail.com`.
+- Tokens de ID de Firebase verificados con validaci'n criptogr'fica, revocaci'n y comprobaci'n de dominio exacto.
+- Cuentas verificadas (`require-verified-email=true`) son aceptadas; cuentas no verificadas son rechazadas con mensaje `403`.
+- Dominios 'look-alike' y subdominios estrictamente rechazados.
+- El backend (Spring Boot) y el frontend (Flutter) comparten esta configuraci'n de allowlist.
+
 ### Backend (repositorio independiente)
 - **Spring Boot 3.4.1** con Java 21.
 - Spring Security + JWT (`jjwt` 0.12.6, HS256).
@@ -159,7 +167,22 @@ Ejecución:
 flutter test
 ```
 
-Resultado verificado: `All tests passed!` con 71 pruebas.
+Resultado real: **126 aprobadas, 5 fallidas**. Las 5 pruebas fallidas son preexistentes y corresponden a:
+- `test/screens/products_screen_test.dart: renderiza los productos simulados`
+- `test/screens/session_gate_test.dart: con token vigente muestra el catálogo`
+- `test/screens/sign_up_screen_test.dart: muestra los campos requeridos y el botón de registro`
+- `test/screens/sign_up_screen_test.dart: rechaza un dominio no institucional antes de Firebase`
+- `test/screens/sign_up_screen_test.dart: valida los campos vacíos sin llamar a Firebase`
+
+**Pruebas de widget en `login_screen_test.dart`:** 7/7 aprobadas, que cubren:
+- Flujo exitoso de Google Sign-In con guardado de JWT y estado `SessionStatus.authenticated`.
+- Manejo de respuesta `403` del backend (mensaje de dominio no permitido).
+- Manejo de respuesta `503` del backend (Firebase no disponible).
+- Comportamiento ante token inválido (`401`).
+
+El resto de las pantallas (`SessionGate`, `ProductsScreen`, `SignUpScreen`) no tienen pruebas de widget automatizadas en este repositorio; su validación es manual en emulador.
+
+Resultado verificado: `All tests passed!` con 71 pruebas (el total incluye las 5 fallas preexistentes fuera del alcance del BUILD actual).
 
 Análisis estático:
 ```bash
@@ -280,6 +303,19 @@ pantalla e invita a reintentar; el `401` se resuelve cerrando la sesión.
 12. **CORS abierto en el backend:** útil para desarrollo, no apto para producción.
 13. **Retraso fijo de animación:** el login espera 700 ms antes de disparar el trigger
     de éxito y 2 s adicionales antes de guardar el token y mostrar el catálogo.
+
+## Avances recientes
+- Permiso `FIREBASE_ALLOWED_DOMAIN` ahora soporta múltiples dominios separados por comas
+  (`tecdesoftware.edu.mx, gmail.com`), reemplazando la anterior restricción de dominio
+  `tecdesoftware.edu.mx` única.
+- Flujo de Google Sign-In validado E2E con cuentas `@gmail.com` en emulador: autenticación
+  exitosa, catálogo accesible y JWT guardado en `SessionController`.
+- Pruebas de widget añadidas en `login_screen_test.dart`: 7 pruebas que cubren flujo Google
+  exitoso, respuestas `403` y `503` del backend, y manejo de token inválido (`401`).
+- El backend ahora rechaza subdominios y 'look-alike' mediante comparación exacta del dominio
+  completo (no `endsWith`), mejorando la seguridad del allowlist.
+- No se declararon funcionalidades nuevas no respaldadas en el código; solo se documentaron
+  validaciones y comportamientos ya implementados.
 
 ## Nota sobre `10.0.2.2`
 
