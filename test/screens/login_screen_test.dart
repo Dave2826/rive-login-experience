@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:login_drive_animation/screens/login_screen.dart';
 import 'package:login_drive_animation/services/auth_service.dart';
+import 'package:login_drive_animation/services/google_sign_in_service.dart';
 import 'package:login_drive_animation/services/session_controller.dart';
 import 'package:login_drive_animation/config/app_strings.dart';
 
@@ -19,6 +20,7 @@ Future<void> _pumpLogin(
   WidgetTester tester, {
   required SessionController session,
   required AuthService authService,
+  Future<GoogleSignInResult> Function()? googleSignIn,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -26,11 +28,17 @@ Future<void> _pumpLogin(
         session: session,
         authService: authService,
         animation: const SizedBox.shrink(),
+        googleSignIn: googleSignIn,
       ),
     ),
   );
   await tester.pump();
 }
+
+GoogleSignInResult _googleSuccess() => GoogleSignInResult(
+  state: GoogleSignInState.success,
+  idToken: 'id-token-de-prueba',
+);
 
 /// Avanza el reloj lo suficiente para drenar `_settleAnimation` (700 ms) y
 /// el debounce de escritura del usuario (3 s).
@@ -56,7 +64,7 @@ void main() {
     expect(find.text(AppStrings.passwordFieldLabel), findsOneWidget);
     expect(find.widgetWithText(ElevatedButton, AppStrings.loginScreenTitle), findsOneWidget);
     expect(find.text(AppStrings.noAccountLabel), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, AppStrings.registerButton), findsOneWidget);
+    expect(find.text(AppStrings.registerButton), findsOneWidget);
   });
 
   testWidgets('muestra el aviso de sesión pendiente', (tester) async {
@@ -98,7 +106,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ElevatedButton),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
       isNull,
@@ -129,6 +143,98 @@ void main() {
     await tester.pump();
 
     expect(find.text(AppStrings.loginErrorInvalid), findsOneWidget);
+
+    await _drainLoginTimers(tester);
+  });
+
+  testWidgets('Google: muestra el 403 del backend, no el error de conexión', (
+    tester,
+  ) async {
+    const serverMessage =
+        'El correo no pertenece a un dominio permitido '
+        '(@tecdesoftware.edu.mx, @gmail.com)';
+
+    final client = MockClient(
+      (_) async => jsonResponse(
+        <String, String>{'message': serverMessage},
+        status: 403,
+      ),
+    );
+
+    await _pumpLogin(
+      tester,
+      session: _session(),
+      authService: _authService(client),
+      googleSignIn: () async => _googleSuccess(),
+    );
+
+    await tester.tap(find.text('Continuar con Google'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(serverMessage), findsOneWidget);
+    expect(
+      find.text(
+        'No se pudo iniciar sesión en este momento. '
+        'Verifica tu conexión e inténtalo de nuevo.',
+      ),
+      findsNothing,
+    );
+
+    await _drainLoginTimers(tester);
+  });
+
+  testWidgets('Google: muestra el 503 del backend, no el error de conexión', (
+    tester,
+  ) async {
+    const serverMessage =
+        'La autenticación con Firebase no está disponible en este momento.';
+
+    final client = MockClient(
+      (_) async => jsonResponse(
+        <String, String>{'message': serverMessage},
+        status: 503,
+      ),
+    );
+
+    await _pumpLogin(
+      tester,
+      session: _session(),
+      authService: _authService(client),
+      googleSignIn: () async => _googleSuccess(),
+    );
+
+    await tester.tap(find.text('Continuar con Google'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(serverMessage), findsOneWidget);
+
+    await _drainLoginTimers(tester);
+  });
+
+  testWidgets('Google: guarda el JWT y deja la sesión autenticada', (
+    tester,
+  ) async {
+    const jwt = 'jwt-ada';
+    final session = _session();
+    final client = MockClient(
+      (_) async => jsonResponse(<String, String>{'token': jwt}),
+    );
+
+    await _pumpLogin(
+      tester,
+      session: session,
+      authService: _authService(client),
+      googleSignIn: () async => _googleSuccess(),
+    );
+
+    await tester.tap(find.text('Continuar con Google'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(session.status, SessionStatus.authenticated);
+    expect(session.token, jwt);
 
     await _drainLoginTimers(tester);
   });
