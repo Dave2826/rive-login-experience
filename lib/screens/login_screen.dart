@@ -22,11 +22,16 @@ class LoginScreen extends StatefulWidget {
   /// Widget inyectable para pruebas; en producción se usa la animación Rive.
   final Widget? animation;
 
+  /// Inicia el flujo de Google; inyectable para pruebas. En producción se usa
+  /// [GoogleSignInService].
+  final Future<GoogleSignInResult> Function()? googleSignIn;
+
   const LoginScreen({
     super.key,
     required this.session,
     this.authService,
     this.animation,
+    this.googleSignIn,
   });
 
   @override
@@ -34,10 +39,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final AuthService _authService = AuthService();
+  /// Usa el servicio inyectado (pruebas) o crea el real una sola vez.
+  late final AuthService _authService = widget.authService ?? AuthService();
 
-  /// Servicio aislado para Google Sign-In.
-  final GoogleSignInService _googleSignInService = GoogleSignInService();
+  /// Servicio de Google Sign-In creado de forma perezosa: así el login
+  /// tradicional y las pruebas no tocan Firebase si no se usa Google.
+  GoogleSignInService? _googleSignInService;
 
   bool _isObscure = true;
 
@@ -222,7 +229,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       // Ejecutar el flujo de Google Sign-In.
-      final result = await _googleSignInService.signIn();
+      final result = widget.googleSignIn != null
+          ? await widget.googleSignIn!()
+          : await (_googleSignInService ??= GoogleSignInService()).signIn();
 
       // Si el usuario canceló, salir sin error.
       if (result.state == GoogleSignInState.cancelled) {
@@ -262,8 +271,30 @@ class _LoginScreenState extends State<LoginScreen> {
       });
 
       await widget.session.startSession(authResponse.token);
+    } on AuthException catch (e) {
+      // 403 (dominio/correo no permitido) y 503 (Firebase no disponible)
+      // traen un mensaje seguro del servidor que explica el rechazo. No debe
+      // ocultarse tras el mensaje genérico de conexión.
+      debugPrint(
+        '[GoogleSignIn] /auth/firebase respondió ${e.statusCode}: ${e.message}',
+      );
+
+      final String message;
+
+      if (e.statusCode == 401) {
+        message = 'No se pudo validar tu sesión de Google. Inténtalo de nuevo.';
+      } else if (e.statusCode == 403 || e.statusCode == 503) {
+        message = e.message;
+      } else {
+        message = _connectionErrorMessage;
+      }
+
+      await _applyLoginError(handsWereUp: false, message: message);
     } catch (e) {
       // Error inesperado: no dejar el indicador de carga fijo para siempre.
+      // Solo se registra el tipo para no exponer datos sensibles.
+      debugPrint('[GoogleSignIn] error inesperado: ${e.runtimeType}');
+
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
@@ -700,7 +731,7 @@ void _showVerificationMessage(String message) {
                     ],
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: RiveAnimation.asset(
+                  child: widget.animation ?? RiveAnimation.asset(
                     'assets/login-bear-animation.riv',
                     // Un solo controlador: el de `onInit`. Añadir también
                     // `stateMachines:` crearía un segundo controlador de la
@@ -981,6 +1012,8 @@ void _showVerificationMessage(String message) {
   @override
   void dispose() {
     _controller?.dispose();
+
+    _googleSignInService?.dispose();
 
     _usernameFocus.dispose();
     _passwordFocus.dispose();
