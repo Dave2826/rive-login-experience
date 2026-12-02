@@ -8,6 +8,7 @@ import '../services/product_service.dart';
 import '../services/session_controller.dart';
 import '../utils/image_url.dart';
 import '../widgets/platillo_form.dart';
+import 'profile_screen.dart';
 
 class ProductsScreen extends StatefulWidget {
   final SessionController session;
@@ -744,8 +745,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.person),
-            tooltip: 'Perfil y configuración',
-            onPressed: () => _showProfileBottomSheet(context),
+            tooltip: 'Mi perfil',
+            onPressed: _openProfile,
           ),
           IconButton(
             icon: const Icon(Icons.logout),
@@ -807,55 +808,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
   }
 
-  void _showProfileBottomSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Aplicación',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.warmWhite,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'login_drive_animation',
-                style: TextStyle(fontSize: 16, color: AppColors.lavender),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Versión 0.1.0',
-                style: TextStyle(fontSize: 14, color: AppColors.lavender),
-              ),
-              const Divider(height: 32),
-              ListTile(
-                leading: const Icon(Icons.logout, color: AppColors.error),
-                title: const Text('Cerrar sesión'),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () {
-                  final navigator = Navigator.of(context);
-                  navigator.pop();
-                  _confirmLogout();
-                },
-              ),
-            ],
-          ),
-        ),
+  /// Abre la pantalla de perfil manteniendo el catálogo en el historial para
+  /// poder regresar con "Atrás".
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(session: widget.session),
       ),
     );
   }
